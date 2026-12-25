@@ -1,8 +1,8 @@
 name: Build executável Windows do release
 
-# Ao publicar um release (tag vNNN) com o asset de código
-# NEON_LAUNCHER_VNNN_RELEASE.zip, compila o executável no Windows,
-# zipa a pasta dist como NEON_LAUNCHER_VNNN_EXE.zip e anexa ao
+# Ao publicar um release (tag v1.NN) com o asset de código
+# NEON_LAUNCHER_V1.NN_RELEASE.zip, compila o executável no Windows,
+# zipa a pasta dist como NEON_LAUNCHER_V1.NN_EXE.zip e anexa ao
 # mesmo release. É esse asset que o atualizador baixa quando o
 # launcher está rodando pelo executável.
 
@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Tag do release (ex.: v123)"
+        description: "Tag do release (ex.: v1.24)"
         required: true
 
 permissions:
@@ -62,8 +62,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $dist = Join-Path $env:ROOT "dist/NEON LAUNCHER $env:VERSION"
-          if (-not (Test-Path (Join-Path $dist "NEON LAUNCHER $env:VERSION.exe"))) {
+          # V1.29+: executável só "Neon Launcher.exe" (pasta dist
+          # "Neon Launcher"). Tags antigas recompiladas mantêm o
+          # nome com versão, por isso a reserva abaixo.
+          $dist = Join-Path $env:ROOT "dist/Neon Launcher"
+          if (-not (Test-Path (Join-Path $dist "Neon Launcher.exe"))) {
+            $dist = Join-Path $env:ROOT "dist/NEON LAUNCHER $env:VERSION"
+          }
+          if (-not (Test-Path (Join-Path $dist "Neon Launcher.exe")) -and
+              -not (Test-Path (Join-Path $dist "NEON LAUNCHER $env:VERSION.exe"))) {
             throw "executável não encontrado em $dist"
           }
           $zip = "NEON_LAUNCHER_$env:VERSION`_EXE.zip"
