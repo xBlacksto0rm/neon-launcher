@@ -1,0 +1,71 @@
+name: Build executável Windows do release
+
+# Ao publicar um release (tag vNNN) com o asset de código
+# NEON_LAUNCHER_VNNN_RELEASE.zip, compila o executável no Windows,
+# zipa a pasta dist como NEON_LAUNCHER_VNNN_EXE.zip e anexa ao
+# mesmo release. É esse asset que o atualizador baixa quando o
+# launcher está rodando pelo executável.
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag do release (ex.: v123)"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  build-exe:
+    runs-on: windows-latest
+    steps:
+      - name: Definir tag e versão
+        shell: pwsh
+        run: |
+          $tag = "${{ github.event.release.tag_name }}"
+          if (-not $tag) { $tag = "${{ inputs.tag }}" }
+          $version = $tag.TrimStart('v','V')
+          "TAG=$tag" >> $env:GITHUB_ENV
+          "VERSION=V$version" >> $env:GITHUB_ENV
+
+      - name: Baixar o asset de código do release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download $env:TAG --repo ${{ github.repository }} `
+            --pattern "NEON_LAUNCHER_$env:VERSION`_RELEASE.zip" --dir src_zip
+          Expand-Archive "src_zip/NEON_LAUNCHER_$env:VERSION`_RELEASE.zip" -DestinationPath src
+
+      - name: Instalar Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Compilar executável
+        shell: pwsh
+        run: |
+          $root = Get-ChildItem src -Recurse -Filter build_windows.py |
+            Select-Object -First 1 | ForEach-Object DirectoryName
+          if (-not $root) { throw "build_windows.py não encontrado no asset" }
+          "ROOT=$root" >> $env:GITHUB_ENV
+          Push-Location $root
+          python build_windows.py
+          if ($LASTEXITCODE -ne 0) { throw "build_windows.py falhou" }
+          Pop-Location
+
+      - name: Zipar a pasta dist e anexar ao release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $dist = Join-Path $env:ROOT "dist/NEON LAUNCHER $env:VERSION"
+          if (-not (Test-Path (Join-Path $dist "NEON LAUNCHER $env:VERSION.exe"))) {
+            throw "executável não encontrado em $dist"
+          }
+          $zip = "NEON_LAUNCHER_$env:VERSION`_EXE.zip"
+          Compress-Archive -Path $dist -DestinationPath $zip
+          gh release upload $env:TAG $zip --repo ${{ github.repository }} --clobber
